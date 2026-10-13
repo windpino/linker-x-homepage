@@ -13,43 +13,107 @@ const SignupModal = ({ onClose, onOpenLogin }) => {
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const createOrGetUserDoc = async (user, company, manager, contact, id, rawPassword) => {
-    const userDocRef = doc(db, 'users', user.uid);
-    const userDocSnap = await getDoc(userDocRef);
+  const createCompanyDocOnSignup = async (uid, company, manager, contact, id, rawPassword) => {
+    const trimmedId = id.trim().toLowerCase();
+    const companyId = trimmedId.replace(/[^a-z0-9_-]/g, '') || trimmedId;
+    const companyDocRef = doc(db, 'companies', companyId);
 
-    if (!userDocSnap.exists()) {
-      const now = new Date();
-      // 1. Create client user info in homepage 'users'
-      await setDoc(userDocRef, {
-        uid: user.uid,
-        loginId: id.trim(),
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const exp = new Date(now);
+    exp.setMonth(exp.getMonth() + 2);
+    const expiryDate = exp.toISOString().split('T')[0];
+
+    // 1. 회원사 마스터 문서 생성 (companies/{companyId} 단일 저장)
+    await setDoc(companyDocRef, {
+      id: companyId,
+      uid: uid || '',
+      adminId: trimmedId,
+      loginId: trimmedId,
+      name: company.trim(),
+      ceo: manager.trim(),
+      contact: contact.trim(),
+      managerContact: contact.trim(),
+      email: trimmedId,
+      password: rawPassword,
+      trialStartDate: nowIso.split('T')[0],
+      expiryDate: expiryDate,
+      category: '회원사',
+      role: 'customer',
+      status: 'active',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    }, { merge: true });
+
+    // 2. 회원사 전용 라이선스 설정 (companies/{companyId}/settings/licenseData)
+    await setDoc(doc(db, 'companies', companyId, 'settings', 'licenseData'), {
+      value: {
+        trialStartDate: nowIso.split('T')[0],
+        expiryDate: expiryDate,
+        plan: '체험판 (2개월 무료)',
+        isLocked: false
+      },
+      updatedAt: nowIso
+    });
+
+    // 3. 회원사 전용 초기 마스터 직원 계정 생성 (companies/{companyId}/staffList & bundles/staffList)
+    const primaryAdminStaff = {
+      id: trimmedId,
+      password: rawPassword,
+      name: `${manager.trim()}(대표)`,
+      role: '대표',
+      phone: contact.trim(),
+      branch: '본사',
+      permissions: ['all'],
+      updatedAt: nowIso
+    };
+    const initialStaffList = [primaryAdminStaff];
+    await setDoc(doc(db, 'companies', companyId, 'staffList', `${companyId}_${trimmedId}`), primaryAdminStaff);
+
+    if (trimmedId !== 'admin') {
+      const fallbackAdminStaff = {
+        id: 'admin',
         password: rawPassword,
-        companyName: company.trim(),
-        managerName: manager.trim(),
+        name: `${manager.trim()}(대표)`,
+        role: '대표',
         phone: contact.trim(),
-        role: 'customer',
-        status: 'active',
-        createdAt: now.toISOString()
-      });
-
-      // 2. Create inquiry request for SuperAdmin approval
-      const inquiryId = 'inq_' + Date.now();
-      await setDoc(doc(db, 'agency_inquiries', inquiryId), {
-        id: inquiryId,
-        uid: user.uid,
-        type: 'agency',
-        status: 'pending',
-        companyName: company.trim(),
-        ceoName: manager.trim(),
-        email: id.trim(),
-        password: rawPassword,
-        contact: contact.trim(),
-        content: '홈페이지 회원가입 신청',
-        appliedAt: now.toISOString()
-      });
-      return true;
+        branch: '본사',
+        permissions: ['all'],
+        updatedAt: nowIso
+      };
+      initialStaffList.push(fallbackAdminStaff);
+      await setDoc(doc(db, 'companies', companyId, 'staffList', `${companyId}_admin`), fallbackAdminStaff);
     }
-    return false;
+
+    await setDoc(doc(db, 'companies', companyId, 'bundles', 'staffList'), {
+      items: initialStaffList,
+      updatedAt: nowIso,
+      count: initialStaffList.length
+    });
+    await setDoc(doc(db, 'companies', companyId, 'metadata', 'syncState'), {
+      staffList_updatedAt: nowIso,
+      lastModifiedAt: nowIso
+    }, { merge: true });
+
+    // 4. 슈퍼관리자 신청 내역 기록
+    const inquiryId = 'inq_' + Date.now();
+    await setDoc(doc(db, 'agency_inquiries', inquiryId), {
+      id: inquiryId,
+      uid: uid || '',
+      type: 'agency',
+      status: 'approved',
+      approvedCompanyId: companyId,
+      approvedAt: nowIso,
+      companyName: company.trim(),
+      ceoName: manager.trim(),
+      email: trimmedId,
+      password: rawPassword,
+      contact: contact.trim(),
+      content: '홈페이지 회원가입 신청 (자동 개설)',
+      appliedAt: nowIso
+    });
+
+    return companyId;
   };
 
   const handleSignup = async (e) => {
@@ -78,34 +142,51 @@ const SignupModal = ({ onClose, onOpenLogin }) => {
     }
 
     const trimmedId = loginId.trim().toLowerCase();
+    const companyId = trimmedId.replace(/[^a-z0-9_-]/g, '') || trimmedId;
     const virtualEmail = `${trimmedId}@linkerx-user.local`;
 
     setIsLoading(true);
     try {
-      // Create user inside Firebase Auth
-      const userCredential = await createUserWithEmailAndPassword(auth, virtualEmail, password);
-      const user = userCredential.user;
+      // 중복 회원사 ID 사전 확인
+      const existingCompanySnap = await getDoc(doc(db, 'companies', companyId));
+      if (existingCompanySnap.exists()) {
+        setErrorMsg('이미 등록된 아이디(회원사 ID)입니다. 다른 아이디를 입력해 주세요.');
+        setIsLoading(false);
+        return;
+      }
 
-      // Save user doc & inquiry doc
-      await createOrGetUserDoc(user, companyName, managerName, phone, loginId, password);
+      // Create user inside Firebase Auth
+      let uid = '';
+      try {
+        const userCredential = await createUserWithEmailAndPassword(auth, virtualEmail, password);
+        uid = userCredential.user.uid;
+      } catch (authErr) {
+        if (authErr.code === 'auth/email-already-in-use') {
+          setErrorMsg('이미 등록된 아이디입니다.');
+          setIsLoading(false);
+          return;
+        } else if (authErr.code === 'auth/invalid-email') {
+          setErrorMsg('유효하지 않은 아이디 형식입니다. (영문, 숫자 권장)');
+          setIsLoading(false);
+          return;
+        } else if (authErr.code === 'auth/weak-password') {
+          setErrorMsg('비밀번호가 너무 약합니다. 6자 이상 지정해주세요.');
+          setIsLoading(false);
+          return;
+        }
+        console.warn('Firebase Auth creation skipped or fallback:', authErr.message);
+      }
+
+      // Save directly to companies/{companyId} & inquiry doc
+      await createCompanyDocOnSignup(uid, companyName, managerName, phone, trimmedId, password);
 
       alert(
-        '회원가입 및 도입 상담 신청이 성공적으로 접수되었습니다!\n슈퍼관리자의 가입 승인 후 링커엑스 시스템을 이용하실 수 있습니다.'
+        `회원가입이 완료되었습니다!\n회원사 ID [${companyId}]로 즉시 링커엑스 시스템을 이용하실 수 있습니다.`
       );
       onClose();
     } catch (err) {
       console.error(err);
-      if (err.code === 'auth/email-already-in-use') {
-        setErrorMsg('이미 등록된 아이디입니다.');
-      } else if (err.code === 'auth/invalid-email') {
-        setErrorMsg('유효하지 않은 아이디 형식입니다. (영문, 숫자 권장)');
-      } else if (err.code === 'auth/weak-password') {
-        setErrorMsg('비밀번호가 너무 약합니다. 6자 이상 지정해주세요.');
-      } else if (err.code === 'auth/operation-not-allowed') {
-        setErrorMsg('파이어베이스 콘솔에서 [이메일/비밀번호 로그인] 기능이 활성화되지 않았습니다. Authentication > Sign-in method에서 이메일/비밀번호를 [사용 설정] 해주세요.');
-      } else {
-        setErrorMsg('회원가입 중 오류가 발생했습니다: ' + err.message);
-      }
+      setErrorMsg('회원가입 중 오류가 발생했습니다: ' + err.message);
     } finally {
       setIsLoading(false);
     }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { db, auth } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, collection, onSnapshot, setDoc, getDoc, query, orderBy } from 'firebase/firestore';
+import { doc, collection, onSnapshot, setDoc, getDoc, getDocs, query, where, orderBy } from 'firebase/firestore';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import Products from './components/Products';
@@ -77,26 +77,39 @@ const MainApp = () => {
       setUser(currentUser);
       if (currentUser) {
         try {
-          // Query users collection for user's role
-          const userDocSnap = await getDoc(doc(db, 'users', currentUser.uid));
-          if (userDocSnap.exists()) {
-            const data = userDocSnap.data();
-            const role = data.role || 'customer';
+          const loginIdFromEmail = (currentUser.email || '').split('@')[0].trim().toLowerCase();
+          const candidateId = loginIdFromEmail.replace(/[^a-z0-9_-]/g, '') || loginIdFromEmail;
+
+          let companyData = null;
+          if (candidateId) {
+            const directSnap = await getDoc(doc(db, 'companies', candidateId));
+            if (directSnap.exists()) {
+              companyData = directSnap.data();
+            }
+          }
+          if (!companyData && currentUser.uid) {
+            const uidQuery = query(collection(db, 'companies'), where('uid', '==', currentUser.uid));
+            const uidSnap = await getDocs(uidQuery);
+            if (!uidSnap.empty) {
+              companyData = uidSnap.docs[0].data();
+            }
+          }
+
+          if (companyData) {
+            const role = companyData.role || 'customer';
             setUserRole(role);
 
-            // Role-based routing
             if (role === 'admin' || role === 'super_admin') {
-              setSubView('dashboard'); // 관리자 대시보드
+              setSubView('dashboard');
             } else {
-              setSubView('support'); // customer: 주문/문의 화면
+              setSubView('support');
             }
           } else {
-            // Master/Admin direct login fallback
             setUserRole('customer');
             setSubView('support');
           }
         } catch (err) {
-          console.error('Error fetching user role:', err);
+          console.error('Error fetching company role:', err);
           setSubView('support');
         }
       } else {

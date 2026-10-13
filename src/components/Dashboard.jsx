@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
@@ -13,10 +13,18 @@ const Dashboard = () => {
     const user = auth.currentUser;
     if (!user) return;
 
-    // Real-time listener for current user document
-    const unsub = onSnapshot(doc(db, 'users', user.uid), (snapshot) => {
+    const loginIdFromEmail = (user.email || '').split('@')[0].trim().toLowerCase();
+    const companyId = loginIdFromEmail.replace(/[^a-z0-9_-]/g, '') || loginIdFromEmail || user.uid;
+
+    // Real-time listener for current company document
+    const unsub = onSnapshot(doc(db, 'companies', companyId), (snapshot) => {
       if (snapshot.exists()) {
-        setUserData(snapshot.data());
+        const data = snapshot.data();
+        setUserData({
+          ...data,
+          email: data.email || user.email,
+          trialEndDate: data.expiryDate || data.trialEndDate
+        });
       }
       setLoading(false);
     });

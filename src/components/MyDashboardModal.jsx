@@ -55,26 +55,30 @@ const MyDashboardModal = ({ onClose, user }) => {
     const fetchDashboardData = async () => {
       setIsLoadingData(true);
       try {
-        // 1) Fetch user specific trial parameters from users
-        const userDocRef = doc(db, 'users', user.uid);
-        const userDocSnap = await getDoc(userDocRef);
-        let localUserData = null;
-        if (userDocSnap.exists()) {
-          localUserData = userDocSnap.data();
-          setUserData(localUserData);
+        const loginIdFromEmail = (user.email || '').split('@')[0].trim().toLowerCase();
+        const candidateId = loginIdFromEmail.replace(/[^a-z0-9_-]/g, '') || loginIdFromEmail;
+
+        let companyId = null;
+        let companyData = null;
+
+        if (candidateId) {
+          const directSnap = await getDoc(doc(db, 'companies', candidateId));
+          if (directSnap.exists()) {
+            companyId = directSnap.id;
+            companyData = directSnap.data();
+          }
         }
 
-        // 2) Fetch live Linker X company database & settings/licenseData & payments
-        if (localUserData && localUserData.companyId) {
-          const companyId = localUserData.companyId;
-          const companyDocRef = doc(db, 'companies', companyId);
-          const companyDocSnap = await getDoc(companyDocRef);
-          
-          let companyData = null;
-          if (companyDocSnap.exists()) {
-            companyData = companyDocSnap.data();
+        if (!companyData && user.uid) {
+          const uidQuery = query(collection(db, 'companies'), where('uid', '==', user.uid));
+          const uidSnap = await getDocs(uidQuery);
+          if (!uidSnap.empty) {
+            companyId = uidSnap.docs[0].id;
+            companyData = uidSnap.docs[0].data();
           }
+        }
 
+        if (companyId && companyData) {
           const licenseDocRef = doc(db, 'companies', companyId, 'settings', 'licenseData');
           const licenseDocSnap = await getDoc(licenseDocRef);
           let licenseValue = null;
@@ -82,17 +86,18 @@ const MyDashboardModal = ({ onClose, user }) => {
             licenseValue = licenseDocSnap.data().value;
           }
 
-          // Merge live settings
-          setUserData(prev => ({
-            ...prev,
-            companyName: companyData?.name || prev?.companyName || '',
-            managerName: companyData?.ceo || prev?.managerName || '',
-            phone: companyData?.managerContact || prev?.phone || '',
-            trialEndDate: licenseValue?.expiryDate || companyData?.expiryDate || prev?.trialEndDate || '',
+          setUserData({
+            companyId: companyId,
+            loginId: companyData.loginId || companyData.adminId || companyId,
+            companyName: companyData.name || '',
+            managerName: companyData.ceo || '',
+            phone: companyData.contact || companyData.managerContact || '',
+            status: 'approved',
+            trialEndDate: licenseValue?.expiryDate || companyData.expiryDate || '',
             plan: licenseValue?.plan || '체험판',
             lastPaymentDate: licenseValue?.lastPaymentDate || null,
-            category: companyData?.category || prev?.category || '유통업'
-          }));
+            category: companyData.category || '회원사'
+          });
 
           // Fetch payments subcollection
           const payRef = collection(db, 'companies', companyId, 'payments');
@@ -103,9 +108,22 @@ const MyDashboardModal = ({ onClose, user }) => {
           });
           payList.sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate));
           setPayments(payList);
+        } else {
+          setUserData({
+            companyId: candidateId || '-',
+            loginId: loginIdFromEmail || '-',
+            companyName: '-',
+            managerName: loginIdFromEmail || '고객',
+            phone: '-',
+            status: 'pending',
+            trialEndDate: '',
+            plan: '체험판',
+            lastPaymentDate: null,
+            category: '회원사'
+          });
         }
 
-        // 3) Fetch user inquiries
+        // Fetch user inquiries
         await fetchInquiries();
       } catch (err) {
         console.error('Failed to load user contract info:', err);
