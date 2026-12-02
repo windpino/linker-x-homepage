@@ -1,50 +1,35 @@
-import React, { useState, useEffect } from 'react';
-import { Package, Menu, X, Phone, User, LogOut, Monitor, Download, AlertCircle, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { Menu, X, ArrowRight, User, Download } from 'lucide-react';
 import { auth } from '../firebase';
 import { signOut } from 'firebase/auth';
+import LinkerXLogo from './LinkerXLogo';
 import MyDashboardModal from './MyDashboardModal';
 
-const Navbar = ({ onOpenLogin, onOpenSignup, onOpenInstall, onNavigateToSupport, onNavigateToHome, user, subView }) => {
+export const NAV_ITEMS = [
+  { id: 'service', label: '서비스 소개' },
+  { id: 'features', label: '주요 기능' },
+  { id: 'workflow', label: '업무 흐름' },
+  { id: 'guide', label: '도입 안내' },
+  { id: 'support', label: '고객지원' },
+  { id: 'contact', label: '도입 문의' }
+];
+
+const Navbar = ({
+  activeView = 'service',
+  onNavigateView,
+  onOpenDemo,
+  onOpenLogin,
+  onOpenInstall,
+  user,
+  userRole
+}) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [showInstallGuide, setShowInstallGuide] = useState(false);
-  const [isInstalling, setIsInstalling] = useState(false);
-  const [installProgress, setInstallProgress] = useState(0);
-  const [installStatusText, setInstallStatusText] = useState('');
-  const [showInstallSuccess, setShowInstallSuccess] = useState(false);
-  const [showManualGuide, setShowManualGuide] = useState(false);
-  const [installAlertMsg, setInstallAlertMsg] = useState('');
   const [showMyDashboard, setShowMyDashboard] = useState(false);
-  const [isPromptAvailable, setIsPromptAvailable] = useState(false);
 
-  // Capture PWA installation prompt event
-  useEffect(() => {
-    if (window.deferredPrompt) {
-      setDeferredPrompt(window.deferredPrompt);
-      setIsPromptAvailable(true);
-    }
-
-    const handleBeforeInstallPrompt = (e) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-      setIsPromptAvailable(true);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    };
-  }, []);
-
-  const handleLinkClick = (e, link) => {
-    if (link.label === '고객지원') {
-      e.preventDefault();
-      if (onNavigateToSupport) onNavigateToSupport();
-      setIsOpen(false);
-    } else {
-      if (onNavigateToHome) onNavigateToHome();
-      setIsOpen(false);
+  const handleNavClick = (viewId) => {
+    setIsOpen(false);
+    if (onNavigateView) {
+      onNavigateView(viewId);
     }
   };
 
@@ -54,361 +39,204 @@ const Navbar = ({ onOpenLogin, onOpenSignup, onOpenInstall, onNavigateToSupport,
     }
   };
 
-  const startInstallAnimation = () => {
-    setShowInstallGuide(false);
-    setIsInstalling(true);
-    setInstallProgress(0);
-    setInstallStatusText('시스템 파일을 구성 중입니다...');
-
-    let progress = 0;
-    const interval = setInterval(() => {
-      progress += Math.floor(Math.random() * 12) + 6;
-      if (progress >= 100) {
-        progress = 100;
-        clearInterval(interval);
-        setInstallProgress(100);
-        setInstallStatusText('바탕화면 단축아이콘 생성 완료!');
-        
-        setTimeout(() => {
-          setIsInstalling(false);
-          setShowInstallSuccess(true);
-        }, 800);
-      } else {
-        setInstallProgress(progress);
-        if (progress > 30 && progress < 70) {
-          setInstallStatusText('바탕화면 단축아이콘 생성 중...');
-        } else if (progress >= 70) {
-          setInstallStatusText('보안 프로필 등록 및 최종 설정 중...');
-        }
-      }
-    }, 250);
-  };
-
-  // Open welcome marketing install modal first
-  const handleInstallApp = () => {
-    setShowInstallGuide(true);
-    setIsOpen(false); // Close mobile drawer
-  };
-
-  // Redirect to the main ERP system domain with an installation query parameter
-  const executePWAInstall = () => {
-    window.location.href = "https://linker-x-project.vercel.app/?install=true";
-    setShowInstallGuide(false);
-  };
-
-  const navBgClass = user ? "bg-slate-950/80 border-slate-900 text-white backdrop-blur-md" : "bg-white border-slate-200 text-slate-650 shadow-sm";
-  const linkTextClass = user ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-[#1d4ed8]";
+  const isAdmin = userRole === 'admin' || userRole === 'super_admin';
 
   return (
-    <nav className={`fixed top-0 left-0 w-full z-50 border-b transition-all duration-300 ${navBgClass}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16 items-center">
-          
-          {/* Left: Brand Identity Logo */}
-          <div className="flex items-center gap-2 cursor-pointer" onClick={onNavigateToHome}>
-            <img 
-              src="/images/logo.png" 
-              alt="Linker X Logo" 
-              className="h-14 w-auto object-contain"
-            />
+    <nav className="sticky top-0 left-0 w-full z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/75 shadow-[0_1px_12px_rgba(15,23,42,0.04)]">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-[58px]">
+          {/* Left: Linker X Logo */}
+          <button
+            type="button"
+            onClick={() => handleNavClick('service')}
+            className="flex items-center focus:outline-none shrink-0"
+          >
+            <LinkerXLogo variant="light" size="md" />
+          </button>
+
+          {/* Center: 6 Unified Main Menu Items */}
+          <div className="hidden lg:flex items-center gap-7 h-full">
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavClick(item.id)}
+                  className={`relative h-full inline-flex items-center text-[15px] tracking-tight transition-colors whitespace-nowrap ${
+                    isActive
+                      ? 'font-bold text-[#1668E8]'
+                      : 'font-semibold text-[#334155] hover:text-[#1668E8]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {isActive && (
+                    <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#1668E8] rounded-full" />
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Center: Main Navigation links */}
-          <div className="hidden lg:flex items-center gap-6 font-bold text-sm">
-            {[
-              { label: '제품소개', href: '#products' },
-              { label: 'ERP솔루션', href: '#products' },
-              { label: '하드웨어', href: '#products' },
-              { label: '전산용지', href: '#products' },
-              { label: '핵심기능', href: '#features' },
-              { label: '고객지원', href: '#notice' }
-            ].map((link, idx) => (
-              <a 
-                key={idx} 
-                href={link.href} 
-                onClick={(e) => handleLinkClick(e, link)}
-                className={`transition-colors duration-200 ${linkTextClass}`}
-              >
-                {link.label}
-              </a>
-            ))}
-          </div>
-
-          {/* Right Action Buttons */}
-          <div className="hidden md:flex items-center gap-4">
-            
+          {/* Right: Account / Consultation CTA */}
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
             {user ? (
-              // Logged in UI
-              <div className="flex items-center gap-3.5">
-                <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 py-1.5 px-3.5 rounded-xl text-xs font-bold text-slate-300">
-                  <User size={13} className="text-blue-400" />
-                  <span>{user.email.split('@')[0]}</span>
+              <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-1.5 bg-slate-100 border border-slate-200/80 py-1.5 px-3 rounded-lg text-xs font-bold text-slate-700">
+                  <User size={13} className="text-[#1668E8]" />
+                  <span>{(user.email || '').split('@')[0]}</span>
                 </div>
                 <button
-                  onClick={() => setShowMyDashboard(true)}
-                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold px-3.5 py-1.5 rounded-xl transition-all shadow-md shadow-blue-650/15"
+                  type="button"
+                  onClick={() => (isAdmin ? handleNavClick('dashboard') : setShowMyDashboard(true))}
+                  className="bg-[#1668E8] hover:bg-[#1255C4] text-white text-xs font-bold px-3.5 py-2 rounded-lg transition-colors shadow-xs"
                 >
-                  개인 프로필 / 대시보드
+                  대시보드
                 </button>
                 <button
+                  type="button"
                   onClick={handleLogout}
-                  className="text-xs font-bold text-slate-400 hover:text-red-400 transition-colors py-2"
+                  className="text-xs font-semibold text-slate-500 hover:text-red-600 px-2 py-2 transition-colors"
                 >
                   로그아웃
                 </button>
               </div>
             ) : (
-              // Logged out UI
-              <div className="flex items-center gap-2.5">
-                <button 
-                  onClick={onOpenInstall}
-                  className="text-xs font-bold px-3 py-2 transition-all text-slate-600 hover:text-emerald-600 flex items-center gap-1 border border-slate-200 rounded-xl hover:bg-slate-50"
-                >
-                  <Download size={13} className="text-emerald-500" />
-                  앱 설치
-                </button>
-                <button 
+              <>
+                <button
+                  type="button"
                   onClick={onOpenLogin}
-                  className="text-xs font-bold px-3.5 py-2 transition-all text-slate-600 hover:text-blue-600"
+                  className="border border-slate-300 text-slate-700 hover:border-[#1668E8] hover:text-[#1668E8] rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
                 >
                   로그인
                 </button>
-                <button 
-                  onClick={onOpenSignup}
-                  className="text-xs font-extrabold px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-all shadow-md shadow-blue-600/10 hover:shadow-blue-600/20"
+                <button
+                  type="button"
+                  onClick={onOpenDemo}
+                  className="inline-flex items-center gap-1.5 bg-[#1668E8] hover:bg-[#1255C4] text-white text-sm font-bold px-5 py-2 rounded-lg shadow-[0_6px_16px_rgba(22,104,232,0.22)] transition-all hover:-translate-y-0.5"
                 >
-                  무료 회원가입
+                  <span>상담 신청</span>
+                  <ArrowRight size={15} />
                 </button>
-              </div>
+              </>
             )}
-
-
-
-            {/* Phone Hotline */}
-            <div className="flex items-center gap-1 text-[#f97316] font-extrabold text-sm ml-2">
-              <Phone className="h-4 w-4" />
-              <span>1588-2220</span>
-            </div>
           </div>
 
-          {/* Mobile menu trigger */}
-          <button 
-            onClick={() => setIsOpen(!isOpen)}
-            className="lg:hidden text-slate-500 hover:text-slate-700 p-2 rounded-lg hover:bg-slate-100/50 transition-all"
+          {/* Mobile Menu Toggle */}
+          <button
+            type="button"
+            onClick={() => setIsOpen((prev) => !prev)}
+            className="lg:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors"
+            aria-label="메뉴 열기"
           >
-            {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            {isOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
-
         </div>
       </div>
 
-      {/* Mobile Menu Panel */}
+      {/* Mobile Drawer */}
       {isOpen && (
-        <div className={`lg:hidden border-t py-4 px-6 shadow-lg animate-in fade-in slide-in-from-top-4 duration-200 ${
-          user ? 'bg-slate-950 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-700'
-        }`}>
-          <div className="flex flex-col gap-4 text-sm font-bold">
-            <a href="#products" onClick={(e) => handleLinkClick(e, { label: '제품소개' })} className="py-1 transition-colors hover:text-[#1d4ed8]">제품소개</a>
-            <a href="#products" onClick={(e) => handleLinkClick(e, { label: 'ERP솔루션' })} className="py-1 transition-colors hover:text-[#1d4ed8]">ERP솔루션</a>
-            <a href="#products" onClick={(e) => handleLinkClick(e, { label: '하드웨어' })} className="py-1 transition-colors hover:text-[#1d4ed8]">하드웨어</a>
-            <a href="#products" onClick={(e) => handleLinkClick(e, { label: '전산용지' })} className="py-1 transition-colors hover:text-[#1d4ed8]">전산용지</a>
-            <a href="#features" onClick={(e) => handleLinkClick(e, { label: '핵심기능' })} className="py-1 transition-colors hover:text-[#1d4ed8]">핵심기능</a>
-            <a href="#notice" onClick={(e) => handleLinkClick(e, { label: '고객지원' })} className="py-1 transition-colors hover:text-[#1d4ed8]">고객지원</a>
-            
-            <hr className={`${user ? 'border-slate-800' : 'border-slate-100'} my-1`} />
-            
-            <div className="flex flex-col gap-2">
-              {user ? (
-                <>
-                  <div className="text-center py-2.5 text-xs text-slate-400 font-extrabold bg-slate-900 rounded-lg">
-                    접속 계정: {user.email}
-                  </div>
-                  <button 
-                    onClick={() => { setIsOpen(false); setShowMyDashboard(true); }}
-                    className="w-full text-center py-2.5 rounded-lg bg-blue-600 text-white font-extrabold hover:bg-blue-700"
-                  >
-                    개인 프로필 / 대시보드
-                  </button>
-                  <button 
-                    onClick={() => { setIsOpen(false); handleLogout(); }}
-                    className="w-full text-center py-2.5 rounded-lg border border-slate-800 text-red-400 font-bold hover:bg-slate-900"
-                  >
-                    로그아웃
-                  </button>
-                </>
-              ) : (
-                <div className="flex flex-col gap-2.5">
-                  <button 
-                    onClick={() => { setIsOpen(false); onOpenInstall(); }}
-                    className="w-full text-center py-2.5 rounded-lg border border-emerald-500/30 text-emerald-600 font-bold hover:bg-emerald-50 flex items-center justify-center gap-1.5"
-                  >
-                    <Download size={14} />
-                    링커엑스 앱 설치
-                  </button>
-                  <button 
-                    onClick={() => { setIsOpen(false); onOpenLogin(); }}
-                    className="w-full text-center py-2.5 rounded-lg border border-slate-200 text-slate-700 font-bold hover:bg-slate-50"
+        <div className="lg:hidden bg-white border-t border-slate-200 px-6 py-5 shadow-xl">
+          <div className="flex flex-col gap-1">
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavClick(item.id)}
+                  className={`w-full text-left px-3 py-3 rounded-lg text-sm font-bold transition-colors ${
+                    isActive
+                      ? 'bg-blue-50 text-[#1668E8]'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-2.5">
+            {user ? (
+              <>
+                <div className="text-xs font-bold text-slate-500 bg-slate-50 px-3 py-2 rounded-lg text-center">
+                  접속 계정: {user.email}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    if (isAdmin) {
+                      handleNavClick('dashboard');
+                    } else {
+                      setShowMyDashboard(true);
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-lg bg-[#1668E8] text-white text-sm font-bold"
+                >
+                  대시보드
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    handleLogout();
+                  }}
+                  className="w-full py-2.5 rounded-lg border border-slate-200 text-red-600 text-sm font-bold"
+                >
+                  로그아웃
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOpen(false);
+                      onOpenLogin?.();
+                    }}
+                    className="py-2.5 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:border-[#1668E8] hover:text-[#1668E8]"
                   >
                     로그인
                   </button>
-                  <button 
-                    onClick={() => { setIsOpen(false); onOpenSignup(); }}
-                    className="w-full text-center py-2.5 rounded-lg bg-blue-600 text-white font-extrabold hover:bg-blue-700"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOpen(false);
+                      onOpenInstall?.();
+                    }}
+                    className="py-2.5 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:border-[#1668E8] hover:text-[#1668E8] inline-flex items-center justify-center gap-1.5"
                   >
-                    무료 회원가입
+                    <Download size={14} className="text-[#1668E8]" />
+                    <span>앱 설치</span>
                   </button>
                 </div>
-              )}
-
-
-            </div>
-          </div>
-        </div>
-      )}
-
-
-
-      {/* 링커엑스 전용 설치 마법사 모달 */}
-      {isInstalling && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-          backgroundColor: 'rgba(15, 23, 42, 0.75)', backdropFilter: 'blur(8px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999999
-        }}>
-          <div style={{
-            width: '420px', backgroundColor: '#ffffff', borderRadius: '16px',
-            padding: '32px 24px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-            border: '1px solid rgba(226, 232, 240, 0.8)', textAlign: 'center',
-            display: 'flex', flexDirection: 'column', alignItems: 'center',
-            animation: 'modalScaleIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)'
-          }}>
-            {/* Install Icon with rotation animation */}
-            <div style={{
-              width: '64px', height: '64px', borderRadius: '50%',
-              backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center',
-              justifyContent: 'center', marginBottom: '20px', color: '#059669'
-            }}>
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{
-                animation: 'spin 2s linear infinite'
-              }}>
-                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
-              </svg>
-            </div>
-
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
-              링커엑스 프로그램 설치 중
-            </h3>
-            
-            <p style={{ margin: '0 0 24px 0', fontSize: '0.88rem', color: '#64748b', fontWeight: 500 }}>
-              데스크톱/모바일 단독 애플리케이션으로 구성하고 있습니다.
-            </p>
-
-            {/* Progress Bar Container */}
-            <div style={{ width: '100%', height: '10px', backgroundColor: '#e2e8f0', borderRadius: '9999px', overflow: 'hidden', marginBottom: '12px', position: 'relative' }}>
-              <div style={{
-                width: `${installProgress}%`, height: '100%',
-                backgroundImage: 'linear-gradient(90deg, #10b981 0%, #059669 100%)',
-                borderRadius: '9999px', transition: 'width 0.2s ease-out'
-              }} />
-            </div>
-
-            {/* Progress Percentage and Status Text */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '8px' }}>
-              <span>{installStatusText}</span>
-              <span style={{ color: '#059669' }}>{installProgress}%</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 설치 완료 팝업 모달 */}
-      {showInstallSuccess && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-          backgroundColor: 'rgba(15, 23, 42, 0.75)', backdropFilter: 'blur(8px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999999
-        }}>
-          <div style={{
-            width: '400px', backgroundColor: '#ffffff', borderRadius: '16px',
-            padding: '32px 24px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-            border: '1px solid rgba(226, 232, 240, 0.8)', textAlign: 'center',
-            display: 'flex', flexDirection: 'column', alignItems: 'center',
-            animation: 'modalScaleIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)'
-          }}>
-            {/* Success Package Box Visual */}
-            <div style={{ position: 'relative', width: '160px', height: '160px', marginBottom: '20px' }}>
-              <img src="/images/product_erp.png" alt="Linker X Package" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-              <div style={{
-                position: 'absolute', bottom: '0', right: '10px', width: '36px', height: '36px',
-                borderRadius: '50%', backgroundColor: '#10b981', display: 'flex',
-                alignItems: 'center', justifyContent: 'center', color: '#ffffff',
-                boxShadow: '0 4px 10px rgba(16,185,129,0.35)', border: '2.5px solid #ffffff'
-              }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </div>
-            </div>
-
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '1.2rem', fontWeight: 800, color: '#0f172a' }}>
-              링커엑스 프로그램 설치 완료
-            </h3>
-
-            <p style={{ margin: '0 0 16px 0', fontSize: '0.85rem', color: '#475569', fontWeight: 600, lineHeight: 1.5 }}>
-              바탕화면의 연두색 링커엑스 실행 아이콘을 확인해 주세요!
-            </p>
-
-            <div style={{
-              backgroundColor: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: '12px',
-              padding: '12px 14px',
-              textAlign: 'left',
-              fontSize: '0.78rem',
-              color: '#64748b',
-              lineHeight: 1.6,
-              fontWeight: 500,
-              marginBottom: '24px',
-              width: '100%'
-            }}>
-              <span style={{ fontWeight: 800, color: '#0f172a', display: 'block', marginBottom: '4px' }}>💡 바탕화면에 바로가기가 보이지 않나요?</span>
-              크롬 브라우저 주소창 맨 우측 끝의 <span style={{ fontWeight: 700, color: '#0f172a' }}>[모니터 설치 모양(🖥️+⬇️)]</span>을 누르시면 즉시 단축 아이콘이 생성됩니다.
-            </div>
-
-            <button
-              onClick={() => setShowInstallSuccess(false)}
-              style={{
-                width: '100%', padding: '12px', backgroundColor: '#10b981',
-                color: '#ffffff', border: 'none', borderRadius: '8px',
-                fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer',
-                transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(16,185,129,0.2)'
-              }}
-            >
-              확인
-            </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    onOpenDemo?.();
+                  }}
+                  className="w-full py-3 rounded-lg bg-[#1668E8] text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  <span>상담 신청</span>
+                  <ArrowRight size={15} />
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
 
       {/* Client My Dashboard Modal Overlay */}
       {showMyDashboard && user && (
-        <MyDashboardModal 
-          user={user} 
-          onClose={() => setShowMyDashboard(false)} 
+        <MyDashboardModal
+          user={user}
+          onClose={() => setShowMyDashboard(false)}
         />
       )}
-
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        @keyframes modalScaleIn {
-          from { transform: scale(0.95); opacity: 0; }
-          to { transform: scale(1); opacity: 1; }
-        }
-      `}</style>
-
     </nav>
   );
 };

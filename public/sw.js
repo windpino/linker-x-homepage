@@ -1,4 +1,4 @@
-const CACHE_NAME = 'linker-x-cache-v2';
+const CACHE_NAME = 'linker-x-cache-v3';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -29,7 +29,12 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Network-First strategy to ensure updates are instantly delivered to PWA instances
+  // Only handle GET requests with HTTP/HTTPS
+  if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
+    return;
+  }
+
+  // Network-First strategy to ensure updates are instantly delivered
   event.respondWith(
     fetch(event.request)
       .then((response) => {
@@ -42,15 +47,19 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => {
+      .catch(async () => {
         // Fallback to cache if network is offline
-        return caches.match(event.request).then((cachedResponse) => {
-          if (cachedResponse) {
-            return cachedResponse;
-          }
-          if (event.request.mode === 'navigate') {
-            return caches.match('/');
-          }
+        const cachedResponse = await caches.match(event.request);
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        if (event.request.mode === 'navigate') {
+          const rootFallback = await caches.match('/');
+          if (rootFallback) return rootFallback;
+        }
+        return new Response('Network error occurred', {
+          status: 408,
+          headers: { 'Content-Type': 'text/plain' }
         });
       })
   );
